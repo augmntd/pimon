@@ -1,0 +1,16 @@
+apiVersion: 1
+
+datasources:
+  - name: InfluxDB
+    type: influxdb
+    access: proxy
+    uid: influxdb-pi-monitor
+    url: http://influxdb:8086
+    jsonData:
+      version: Flux
+      organization: pi-monitor
+      defaultBucket: telegraf
+      tlsSkipVerify: true
+    secureJsonData:
+      token: my-super-secret-auth-token
+    editable: true
