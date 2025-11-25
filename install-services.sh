@@ -32,7 +32,7 @@ fi
 echo "Updating service files with correct paths..."
 sed -i "s|WorkingDirectory=.*|WorkingDirectory=$SCRIPT_DIR|g" "$SCRIPT_DIR/$DOCKER_SERVICE"
 sed -i "s|WorkingDirectory=.*|WorkingDirectory=$SCRIPT_DIR|g" "$SCRIPT_DIR/$TEMP_SERVICE"
-sed -i "s|ExecStart=/usr/bin/python3.*|ExecStart=/usr/bin/python3 $SCRIPT_DIR/temperature_control.py|g" "$SCRIPT_DIR/$TEMP_SERVICE"
+sed -i "s|ExecStart=/usr/bin/python3.*|ExecStart=/usr/bin/python3 $SCRIPT_DIR/heartbeat.py|g" "$SCRIPT_DIR/$TEMP_SERVICE"
 
 # Copy service files to systemd directory
 echo "Installing service files..."

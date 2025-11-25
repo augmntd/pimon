@@ -7,6 +7,7 @@ Turns ON GPIO pin when temperature exceeds threshold, OFF when below.
 import time
 import argparse
 import requests
+import shutil
 from gpiozero import OutputDevice, LED
 
 
@@ -44,6 +45,11 @@ def parse_arguments():
         type=int,
         default=10,
         help='Check interval in seconds (default: 10)'
+    )
+    parser.add_argument(
+        '--check-disk', '-d',
+        action='store_true',
+        help='Enable disk usage monitoring (activates GPIO if available space < 30%%)'
     )
     return parser.parse_args()
 
@@ -88,11 +94,28 @@ def check_grafana_health(grafana_url):
         return False
 
 
-def control_gpio_by_temperature(threshold, gpio_pin, heartbeat_pin, grafana_url, check_interval):
+def get_disk_usage(path='/'):
+    """
+    Get disk usage for the specified path.
+    Returns tuple of (total, used, free) in GB and percentage available.
+    """
+    try:
+        stat = shutil.disk_usage(path)
+        total_gb = stat.total / (1024**3)
+        used_gb = stat.used / (1024**3)
+        free_gb = stat.free / (1024**3)
+        percent_available = (stat.free / stat.total) * 100
+        return total_gb, used_gb, free_gb, percent_available
+    except Exception as e:
+        print(f"Error reading disk usage: {e}")
+        return None, None, None, None
+
+
+def control_gpio_by_temperature(threshold, gpio_pin, heartbeat_pin, grafana_url, check_interval, check_disk):
     """
     Main control loop: monitors temperature and controls GPIO pin.
     Optional heartbeat LED blinks on each temperature check.
-    Also monitors Grafana health status.
+    Also monitors Grafana health status and optionally disk usage.
     """
     # Initialize GPIO devices
     gpio_device = OutputDevice(gpio_pin)
@@ -105,6 +128,8 @@ def control_gpio_by_temperature(threshold, gpio_pin, heartbeat_pin, grafana_url,
         print(f"GPIO Pin: {heartbeat_pin} (heartbeat LED)")
     if grafana_url:
         print(f"Grafana URL: {grafana_url}")
+    if check_disk:
+        print(f"Disk monitoring: enabled (threshold: 30%)")
     print(f"Check interval: {check_interval}s")
     print("-" * 50)
     
@@ -117,15 +142,25 @@ def control_gpio_by_temperature(threshold, gpio_pin, heartbeat_pin, grafana_url,
             # Get current temperature
             temp = get_cpu_temperature()
             
+            # Check disk usage if enabled
+            if check_disk:
+                total_gb, used_gb, free_gb, percent_available = get_disk_usage('/')
+            else:
+                total_gb, used_gb, free_gb, percent_available = None, None, None, None
+            
             # Check Grafana health if URL is provided
             grafana_healthy = check_grafana_health(grafana_url) if grafana_url else None
             
             if temp is not None:
                 print(f"Temperature: {temp:.1f}°C", end=" - ")
                 
-                # Control GPIO based on threshold OR Grafana health
-                # Turn ON if: temperature exceeds threshold OR Grafana is unhealthy
-                should_activate = temp > threshold or (grafana_url and not grafana_healthy)
+                # Control GPIO based on threshold OR Grafana health OR low disk space
+                # Turn ON if: temperature exceeds threshold OR Grafana is unhealthy OR disk available < 30%
+                should_activate = (
+                    temp > threshold or 
+                    (grafana_url and not grafana_healthy) or
+                    (check_disk and percent_available is not None and percent_available < 30)
+                )
                 
                 if should_activate:
                     gpio_device.on()
@@ -134,6 +169,8 @@ def control_gpio_by_temperature(threshold, gpio_pin, heartbeat_pin, grafana_url,
                         reasons.append("temp above threshold")
                     if grafana_url and not grafana_healthy:
                         reasons.append("Grafana unhealthy")
+                    if check_disk and percent_available is not None and percent_available < 30:
+                        reasons.append(f"low disk space ({percent_available:.1f}% available)")
                     print(f"GPIO {gpio_pin} ON ({', '.join(reasons)})", end="")
                 else:
                     gpio_device.off()
@@ -144,7 +181,12 @@ def control_gpio_by_temperature(threshold, gpio_pin, heartbeat_pin, grafana_url,
             # Display Grafana status if enabled
             if grafana_url:
                 grafana_status = "✓ Healthy" if grafana_healthy else "✗ Unhealthy"
-                print(f" - Grafana: {grafana_status}")
+                print(f" - Grafana: {grafana_status}", end="")
+            
+            # Display disk usage if enabled
+            if check_disk and percent_available is not None:
+                disk_status = f"Disk: {free_gb:.1f}GB free ({percent_available:.1f}%)"
+                print(f" - {disk_status}")
             else:
                 print()  # Just print newline
             
@@ -167,4 +209,4 @@ def control_gpio_by_temperature(threshold, gpio_pin, heartbeat_pin, grafana_url,
 
 if __name__ == "__main__":
     args = parse_arguments()
-    control_gpio_by_temperature(args.threshold, args.pin, args.heartbeat_pin, args.grafana_url, args.interval)
+    control_gpio_by_temperature(args.threshold, args.pin, args.heartbeat_pin, args.grafana_url, args.interval, args.check_disk)

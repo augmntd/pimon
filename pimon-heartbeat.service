@@ -5,12 +5,13 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/Users/perceptron/Code/pi-monitor
-ExecStart=/usr/bin/python3 /Users/perceptron/Code/pi-monitor/temperature_control.py --threshold 40.0 --pin 24 --heartbeat-pin 23 --grafana-url http://localhost:3000 --interval 10
+WorkingDirectory=/path/to/pi-monitor
+ExecStart=/usr/bin/python3 -u /path/to/pi-monitor/heartbeat.py --threshold 40.0 --pin 24 --heartbeat-pin 23 --grafana-url http://localhost:3000 --interval 10
 Restart=always
 RestartSec=10
 StandardOutput=journal
 StandardError=journal
+SyslogIdentifier=pimon-heartbeat
 
 [Install]
 WantedBy=multi-user.target
